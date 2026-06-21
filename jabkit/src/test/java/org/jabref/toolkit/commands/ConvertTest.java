@@ -1,0 +1,80 @@
+package org.jabref.toolkit.commands;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ConvertTest extends AbstractJabKitTest {
+
+    @Test
+    void simpleOutputTest(@TempDir Path tempDir) throws IOException {
+        Path origin = getClassResourceAsPath("origin.bib").toAbsolutePath();
+        Path newPath = tempDir.resolve("origin.bib");
+        Files.copy(origin, newPath);
+        Path outputPath = tempDir.resolve("output");
+
+        // assertEquals(commandLine.execute("convert", "--input=" + newPath, "--input-format=bibtex", "--output-format=" + format, "--output=" + outputPath), 0);
+        commandLine.execute("convert",
+                "--input=" + newPath, "--input-format=bibtex",
+                "--output-format=bibtex",
+                "--output=" + outputPath);
+
+        assertFileExists(outputPath);
+        assertTrue(Files.readString(outputPath).contains("Darwin1888"));
+    }
+
+    @Test
+    void noOutputGeneratesNothing(@TempDir Path tempDir) throws IOException {
+        Path origin = getClassResourceAsPath("origin.bib").toAbsolutePath();
+        Path newPath = tempDir.resolve("origin.bib");
+        Files.copy(origin, newPath);
+
+        // assertEquals(commandLine.execute("convert", "--input=" + newPath, "--input-format=bibtex", "--output-format=" + format, "--output=" + outputPath), 0);
+        commandLine.execute("convert",
+                "--input=" + newPath, "--input-format=bibtex",
+                "--output-format=bibtex");
+
+        assertEquals(1, Files.list(tempDir).collect(Collectors.toSet()).size());
+    }
+
+    @Test
+    void fieldFormattersAreAppliedDuringConversion(@TempDir Path tempDir) throws IOException {
+        Path newPath = tempDir.resolve("origin.bib");
+        String originBibtex = """
+                @Article{test_energy,
+                  title   = {my ﬁrst research},
+                  pages   = {1-10},
+                  month   = {January},
+                  comment = {private note}
+                }""";
+        Files.writeString(newPath, originBibtex);
+
+        Path outputPath = tempDir.resolve("output");
+
+        commandLine.execute("convert",
+                "--input=" + newPath,
+                "--input-format=bibtex",
+                "--output=" + outputPath,
+                "--output-format=bibtex",
+                "--field-formatters=pages[normalize_page_numbers],month[normalize_month],All-text-fields[replace_unicode_ligatures],comment[clear]");
+
+        assertFileExists(outputPath);
+        String outputContent = Files.readString(outputPath);
+
+        assertTrue(outputContent.contains("1--10"));
+
+        assertTrue(outputContent.contains("#jan#"));
+
+        assertTrue(outputContent.contains("first"));
+
+        assertFalse(outputContent.contains("private note"));
+    }
+}
